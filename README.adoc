@@ -182,3 +182,8 @@ The exceptions have the same types and messages.
 
 `mvn install`:: builds and tests on the JVM
 `mvn verify -Pjs`:: also compiles with J2CL, and compares the behavior in Node.js with the JVM's
+
+[[license]]
+== License
+
+MIT, see link:LICENSE[LICENSE].

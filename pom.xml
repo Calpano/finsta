@@ -12,6 +12,14 @@
   <name>finsta</name>
   <description>A small finite state machine library. Plain Java, compilable to JavaScript by J2CL.</description>
 
+  <licenses>
+    <license>
+      <name>MIT</name>
+      <url>https://opensource.org/license/mit</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
+
   <modules>
     <module>finsta</module>
     <module>finsta-plantuml</module>
