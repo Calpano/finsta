@@ -1,0 +1,184 @@
+= finsta
+
+A small finite state machine library in plain Java, compilable to JavaScript by J2CL.
+The library `finsta` has no runtime dependencies; the optional `finsta-plantuml` draws diagrams on the JVM.
+
+[[use]]
+== Use
+
+[source,xml]
+----
+<dependency>
+  <groupId>com.calpano.finsta</groupId>
+  <artifactId>finsta</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+</dependency>
+----
+
+The jar contains the sources, so J2CL needs no second dependency.
+
+[source,java]
+----
+enum Door { Open, Closed, Locked }
+enum Act { Close, Open, Lock, Unlock }
+
+FsmDefinition<Door, Act> definition = FsmDefinition.<Door, Act>startingIn(Door.Open)
+        .transition(Door.Open, Act.Close, Door.Closed)
+        .transition(Door.Closed, Act.Open, Door.Open)
+        .transition(Door.Closed, Act.Lock, Door.Locked, () -> hasKey())
+        .transition(Door.Locked, Act.Unlock, Door.Closed)
+        .build();
+
+Fsm<Door, Act> door = definition.start();
+door.onEnter(Door.Locked, c -> log.info("Locked"));
+Runnable remove = door.onTransition(c -> log.info("{}", c));
+
+door.fire(Act.Close);
+door.state();          // Closed
+door.possibleEvents(); // Open, and Lock if hasKey()
+remove.run();          // removes the listener
+----
+
+[[behavior]]
+== Behavior
+
+.Changing the state
+* `fire(event)` throws an `IllegalStateException` if the event is not possible now; `tryFire(event)` returns `false` instead.
+* `goTo(state)` names the target instead of an event. It works along any transition that names this target, also those defined without an event by `transition(from, to)`.
+* `post(event)` is for listeners: the event waits until the running change is done, and is ignored if it is not possible then.
+* `canFire`, `canGoTo` and `possibleEvents` tell what is possible, guards included.
+
+.Guards
+* Of several transitions for the same state and event, the first with a true guard is taken.
+* All machines of a definition share its guards. If a guard reads data of one machine, build a definition for each.
+
+.Listeners
+* The order is exit, change of state, enter, transition.
+* Listeners must not change the state, except by `post`; this throws an `IllegalStateException`.
+* The states in which a machine starts, or to which it is restored, are not reported as entered.
+
+A definition is immutable and can be shared, also between threads if its guards allow that. A machine is not thread-safe.
+
+[[nesting]]
+== Nested states
+
+[source,java]
+----
+FsmDefinition.<State, Act>startingIn(Player.Idle)
+        .nest(Player.Active, Mode.Playing, Mode.Paused)       // Playing is the initial one
+        .transition(Player.Idle, Act.Play, Player.Active)     // enters Active and Playing
+        .transition(Player.Active, Act.Stop, Player.Idle)     // also while Playing or Paused
+        .transition(Mode.Playing, Act.Pause, Mode.Paused)     // Active is not left
+----
+
+.Rules
+* `state()` is the innermost state, `path()` lists all from the outermost inwards, and `isIn(state)` asks for any level.
+* If the inner state has no possible transition for an event, those of the state around it are tried, and so on.
+* States around both the old state and the target are neither left nor entered. The target itself always is entered.
+* A state is nested in one other at most. All levels share the type `State`: use one enum, or an enum per level with a common interface.
+
+[[wildcards]]
+== Wildcards
+
+`fromAnyState(event, to)`:: works in every state, also in the target itself, which is then left and entered again
+`onAnyEvent(from, to)`:: works for every event, also those not named anywhere
+
+.Which transition is taken, best first
+. in each state, from the innermost to the outermost: its own for this event
+. in the outermost state only: those from any state for this event
+. in the same state: its own for any event
+
+So an inner state with `onAnyEvent` also catches the events that `fromAnyState` handles.
+
+[[final]]
+== Final states
+
+[source,java]
+----
+FsmDefinition.<String, String>startingIn("wizard")
+        .nest("wizard", "name", "mail", "complete")
+        .finalStates("complete", "closed")
+        .transition("name", "next", "mail")
+        .transition("mail", "next", "complete")
+        .whenDone("wizard", "home")       // by itself, once complete is entered
+        .transition("home", "close", "closed")
+----
+
+.Rules
+* `whenDone` is taken right after the change that enters a final state directly nested in the state, before any waiting event.
+* If its guard is false then, the machine stays in the final state. Transitions of the states around it still apply.
+* After a final state that is not nested, `isFinished()` is true and nothing is possible any more, not even from any state.
+* `goTo` does not work along `whenDone`.
+
+[[problems]]
+== Finding mistakes
+
+[source,java]
+----
+assertThat(definition.problems()).isEmpty();
+----
+
+.What it finds
+* states that are never reached from the initial state
+* dead ends: innermost states without a way out that are not final
+* `whenDone` for a state without a final state in it
+
+It assumes that each guard can be true.
+States only used with `startIn` count as never reached.
+
+[[diagrams]]
+== Diagrams
+
+`definition.toPlantUml()` gives a state diagram as PlantUML text, and `fsm.toPlantUml()` highlights the current state in it.
+This also works in JavaScript.
+
+For SVG on the JVM, use `FsmDiagrams.svg(definition)` or `FsmDiagrams.svg(fsm)` from the artifact `finsta-plantuml`.
+It uses `plantuml-mit` and needs no Graphviz.
+
+[[save]]
+== Save and resume
+
+[source,java]
+----
+String saved = player.save();      // "Active/Playing"
+player.restore(saved);             // the same machine, with its listeners
+definition.resume(saved);          // a new machine
+definition.startIn(Mode.Paused);   // e.g. for a test
+----
+
+Data that belongs to a state can be saved with it, while the machine is in that state:
+
+[source,java]
+----
+player.keepData(Mode.Playing, () -> "" + position, text -> position = Integer.parseInt(text));
+player.save();                     // "Active/Playing\nActive/Playing=42"
+----
+
+To restore data, the machine first needs the same `keepData`: use `start()` and `restore`, not `resume`.
+Otherwise there is an `IllegalArgumentException`, so that no data is lost unnoticed.
+Listeners are not saved.
+
+The text is made of the `toString` of the states, so renaming or moving a state makes older texts invalid; `restore` then throws an `IllegalArgumentException`.
+
+[[cc-hub]]
+== Instead of cc-hub's HierarchicalStateMachine
+
+[cols="1,1"]
+|===
+| HierarchicalStateMachine | finsta
+
+| `new HierarchicalStateMachine<>()` with `initialState(a)` | `FsmDefinition.<A, Void>startingIn(a)`; an initial state is required
+| `definePossibleStates(...)` | not needed for states with transitions, else `state(a)`
+| `definePossibleTransition(a, b)` | `transition(a, b)`, but only once
+| `defineSubHSM(a, sub)` | `nest(a, ...)`
+| `goToState(b)`, which returns the old state | `goTo(b).from()`
+| `state()` | `state()`, never null
+|===
+
+The exceptions have the same types and messages.
+
+[[build]]
+== Build
+
+`mvn install`:: builds and tests on the JVM
+`mvn verify -Pjs`:: also compiles with J2CL, and compares the behavior in Node.js with the JVM's

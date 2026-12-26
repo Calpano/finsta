@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>com.calpano.finsta</groupId>
+  <artifactId>finsta-parent</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+  <packaging>pom</packaging>
+
+  <name>finsta</name>
+  <description>A small finite state machine library. Plain Java, compilable to JavaScript by J2CL.</description>
+
+  <modules>
+    <module>finsta</module>
+    <module>finsta-plantuml</module>
+  </modules>
+
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- 21, not 25: J2CL's language level trails the JDK -->
+    <maven.compiler.release>21</maven.compiler.release>
+
+    <junit.version>5.11.4</junit.version>
+    <truth.version>1.4.5</truth.version>
+    <plantuml.version>1.2026.10</plantuml.version>
+    <jsinterop.version>2.1.0</jsinterop.version>
+    <j2cl-maven-plugin.version>0.24.4</j2cl-maven-plugin.version>
+  </properties>
+
+  <profiles>
+    <!-- Transpiles the library with J2CL and compares its behavior with the JVM's. Downloads J2CL and Closure, needs node. -->
+    <profile>
+      <id>js</id>
+      <modules>
+        <module>finsta-j2cl</module>
+      </modules>
+    </profile>
+  </profiles>
+
+  <dependencies>
+    <!-- test runner -->
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>${junit.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- test assertions -->
+    <dependency>
+      <groupId>com.google.truth</groupId>
+      <artifactId>truth</artifactId>
+      <version>${truth.version}</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <pluginManagement>
+      <plugins>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-compiler-plugin</artifactId>
+          <version>3.13.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-surefire-plugin</artifactId>
+          <version>3.5.2</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-jar-plugin</artifactId>
+          <version>3.4.2</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-resources-plugin</artifactId>
+          <version>3.3.1</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-source-plugin</artifactId>
+          <version>3.3.1</version>
+        </plugin>
+        <plugin>
+          <groupId>org.codehaus.mojo</groupId>
+          <artifactId>exec-maven-plugin</artifactId>
+          <version>3.6.2</version>
+        </plugin>
+      </plugins>
+    </pluginManagement>
+  </build>
+</project>
